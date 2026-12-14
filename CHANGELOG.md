@@ -10,6 +10,7 @@ and this project adheres to
 
 - ✨(backend) refuse the login of the users DeployCenter does not entitle,
   with the OIDC claims listed in OIDC_STORE_CLAIMS
+- ✨(frontend) explain why the login was refused
 
 ## [v6.2.0] - 2026-12-17
 

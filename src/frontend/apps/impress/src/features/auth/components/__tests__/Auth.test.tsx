@@ -135,6 +135,83 @@ describe('<Auth />', () => {
     expect(mockRouter.replace).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])(
+    'shows why instead of logging in again when the login was refused (silent login: %s)',
+    async (silentLogin) => {
+      fetchMock.removeRoutes();
+      fetchMock.get('http://test.jest/api/v1.0/config/', {
+        FRONTEND_HOMEPAGE_FEATURE_ENABLED: false,
+        FRONTEND_SILENT_LOGIN_ENABLED: silentLogin,
+      });
+      fetchMock.get('http://test.jest/api/v1.0/users/me/', 401);
+      window.location.search = '?auth_error=user_cannot_access_app';
+
+      try {
+        render(
+          <Auth>
+            <div>App content</div>
+          </Auth>,
+          { wrapper: AppWrapper },
+        );
+
+        // Auth also wraps the 403 page: its content shows up once redirected
+        expect(await screen.findByText('App content')).toBeInTheDocument();
+        expect(mockRouter.getRoute().asPath).toBe('/403');
+        expect(mockRouter.replace).toHaveBeenCalledTimes(1);
+        expect(mockLocationReplace).not.toHaveBeenCalled();
+      } finally {
+        window.location.search = '';
+      }
+    },
+  );
+
+  it('keeps a public document readable when the login was refused', async () => {
+    fetchMock.get('http://test.jest/api/v1.0/users/me/', 401);
+    void mockRouter.replace('/docs/abc/');
+    mockRouter.replace.mockClear();
+    window.location.search = '?auth_error=user_cannot_access_app';
+
+    try {
+      render(
+        <Auth>
+          <div>App content</div>
+        </Auth>,
+        { wrapper: AppWrapper },
+      );
+
+      expect(await screen.findByText('App content')).toBeInTheDocument();
+      expect(mockRouter.replace).not.toHaveBeenCalled();
+      expect(mockLocationReplace).not.toHaveBeenCalled();
+    } finally {
+      window.location.search = '';
+    }
+  });
+
+  it('keeps a logged in user on the page despite the refusal parameter', async () => {
+    fetchMock.get('http://test.jest/api/v1.0/users/me/', {
+      id: 'user-id',
+      email: 'user@test.jest',
+      full_name: 'User',
+      short_name: 'User',
+      is_first_connection: false,
+    });
+    window.location.search = '?auth_error=user_cannot_access_app';
+
+    try {
+      render(
+        <Auth>
+          <div>App content</div>
+        </Auth>,
+        { wrapper: AppWrapper },
+      );
+
+      expect(await screen.findByText('App content')).toBeInTheDocument();
+      expect(mockRouter.replace).not.toHaveBeenCalled();
+    } finally {
+      window.location.search = '';
+    }
+  });
+
   it('keeps a logged in user on the page when refreshing them fails', async () => {
     fetchMock.get('http://test.jest/api/v1.0/users/me/', 500);
 

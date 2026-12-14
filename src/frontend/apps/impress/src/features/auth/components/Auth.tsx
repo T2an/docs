@@ -4,7 +4,11 @@ import { PropsWithChildren, useEffect, useMemo, useState } from 'react';
 import { Loading } from '@/components';
 import { useConfig } from '@/core';
 
-import { HOME_URL } from '../conf';
+import {
+  ACCESS_REFUSED_URL,
+  AUTH_ERROR_CANNOT_ACCESS,
+  HOME_URL,
+} from '../conf';
 import { useAuth } from '../hooks';
 import {
   getAuthUrl,
@@ -27,10 +31,23 @@ export const Auth = ({ children }: PropsWithChildren) => {
   } = useAuth();
   const [isRedirecting, setIsRedirecting] = useState(false);
   const { data: config } = useConfig();
+  const { replace, pathname, asPath } = useRouter();
+  /**
+   * The backend refused the login: trying again would loop through the
+   * identity provider, which still has a session
+   */
+  const isAccessRefused =
+    hasInitiallyLoaded &&
+    !authenticated &&
+    (pathname === ACCESS_REFUSED_URL ||
+      (typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).get('auth_error') ===
+          AUTH_ERROR_CANNOT_ACCESS));
   const shouldTrySilentLogin = useMemo(
     () =>
       !authenticated &&
       !authError &&
+      !isAccessRefused &&
       !hasTrySilent() &&
       !isAuthLoading &&
       !isRedirecting &&
@@ -38,6 +55,7 @@ export const Auth = ({ children }: PropsWithChildren) => {
     [
       authenticated,
       authError,
+      isAccessRefused,
       isAuthLoading,
       isRedirecting,
       config?.FRONTEND_SILENT_LOGIN_ENABLED,
@@ -46,10 +64,10 @@ export const Auth = ({ children }: PropsWithChildren) => {
   const shouldTryLogin =
     !authenticated &&
     !authError &&
+    !isAccessRefused &&
     !isAuthLoading &&
     !isRedirecting &&
     !pathAllowed;
-  const { replace, pathname, asPath } = useRouter();
 
   /**
    * If the user is authenticated and initially wanted to access a specific page, redirect him to that page now.
@@ -125,6 +143,19 @@ export const Auth = ({ children }: PropsWithChildren) => {
         : `/500?from=${encodeURIComponent(asPath)}`;
     void replace(errorUrl).finally(() => setIsRedirecting(false));
   }, [authError, pathAllowed, isRedirecting, asPath, replace]);
+
+  /**
+   * If the backend refused the login on a page that needs one, explain why.
+   * The pages open to everyone, like a public document, stay readable.
+   */
+  useEffect(() => {
+    if (!isAccessRefused || pathAllowed || isRedirecting) {
+      return;
+    }
+
+    setIsRedirecting(true);
+    void replace(ACCESS_REFUSED_URL).finally(() => setIsRedirecting(false));
+  }, [isAccessRefused, pathAllowed, isRedirecting, replace]);
 
   const shouldShowLoader =
     !hasInitiallyLoaded ||
